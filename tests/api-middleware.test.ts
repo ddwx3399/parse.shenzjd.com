@@ -82,6 +82,21 @@ describe("api-middleware", () => {
     expect(parseSpy).not.toHaveBeenCalled();
   });
 
+  it("缺协议头的链接自动补 https:// 后再交给解析器", async () => {
+    const parseSpy = vi.fn().mockResolvedValue({ code: 1, msg: "ok" });
+    const handler = createApiHandler(parseSpy, { shouldCache: false });
+    const req = new Request(
+      "http://127.0.0.1/api/parse?url=" +
+        encodeURIComponent("www.acfun.cn/v/ac16803480")
+    );
+    const res = await handler(req);
+    await res.json();
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    expect(parseSpy.mock.calls[0][0]).toBe(
+      "https://www.acfun.cn/v/ac16803480"
+    );
+  });
+
   it("returns CORS header for origin listed in ALLOWED_ORIGINS", async () => {
     // 【改造说明】CORS 放行名单由硬编码 *.shenzjd.com 改为环境变量 ALLOWED_ORIGINS [rebrand-keep]
     process.env.ALLOWED_ORIGINS = "example.com";
