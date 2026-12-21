@@ -47,7 +47,13 @@ export async function GET(request) {
 
   let target;
   try {
-    target = new URL(decodeURIComponent(encoded));
+    // searchParams.get("url") 已自动解码一次，不可再无条件 decodeURIComponent，
+    // 否则签名里的 %2B/%3D 被解开导致 CDN 验签 403；仅兜底双重编码。
+    try {
+      target = new URL(encoded);
+    } catch {
+      target = new URL(decodeURIComponent(encoded));
+    }
   } catch {
     return new Response("Invalid url", { status: 400 });
   }
