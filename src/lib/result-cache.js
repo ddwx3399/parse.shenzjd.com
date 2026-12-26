@@ -29,6 +29,7 @@ const MEMORY_MAX = 500;
 // 自建部署若与作者同处一个 Cloudflare 账户/同一 Cache 命名空间会相互串味。
 // 现按本站地址派生 key，使每个部署实例的缓存彼此隔离。
 const CACHE_KEY_BASE = `${process.env.NEXT_PUBLIC_SITE_URL || "https://result-cache.local"}/__result-cache/api/parse?url=`;
+const BILI_DEADLINE_MARGIN_MS = 5 * 60 * 1000;
 
 const memoryCache = new Map(); // url → { result, expiresAt }
 
@@ -98,6 +99,23 @@ export async function putResultCache(url, result) {
 }
 
 /**
+ * B站 playurl 直链自带签发截止时间（deadline，unix 秒）。有它就不必再外呼探测：
+ * 已过期或临近过期 → 直接判失效去重新解析；未过期 → 直接判有效。
+ * 此前对 B站命中一律发 HEAD，而从本服务出口对 bilivideo 的 HEAD 基本都超时——
+ * 2026-12 线上 15 次命中有 10 次白等满 1.2s 预算，过期与否也根本探测不出来。
+ * 返回 0 表示该链接不带 deadline（退回探测）。
+ */
+function bilibiliDeadlineMs(direct) {
+  if (!isBilibiliVideoUrl(direct)) return 0;
+  try {
+    const deadline = Number(new URL(direct).searchParams.get("deadline"));
+    return Number.isFinite(deadline) && deadline > 0 ? deadline * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
  * 缓存结果的主直链是否已失效（如抖音签名直链过期）。
  * 探测范围与解析时的直链验证对齐（主直链或主图 + 分P首段），最多 2 个 HEAD 请求；
  * 只有明确死链（404/410）才判失效，403/超时等不确定一律当有效（绝不误伤好链）。
@@ -116,7 +134,13 @@ export async function resultStale(result) {
   if (firstPart && typeof firstPart.url === "string" && firstPart.url.startsWith("http")) {
     candidates.push(firstPart.url);
   }
+  const now = Date.now();
   for (const direct of candidates) {
+    const deadlineMs = bilibiliDeadlineMs(direct);
+    if (deadlineMs) {
+      if (deadlineMs <= now + BILI_DEADLINE_MARGIN_MS) return true;
+      continue;
+    }
     try {
       const v = await verifyDirectUrl(direct);
       if (v && v.ok === false) return true;
