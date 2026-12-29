@@ -29,9 +29,6 @@ import {
 // 导入各平台解析器
 import { parseKuaishou } from "@/lib/kuaishouCore";
 
-/** 同一来源的同类拒绝日志的合并窗口（与 middleware 一致） */
-const LOG_MERGE_WINDOW_MS = 10 * 60 * 1000;
-
 // 平台解析器映射（优先于 route 模块的注册函数）
 const platformParsers = {
   kuaishou: parseKuaishou,
